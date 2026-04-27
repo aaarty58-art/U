@@ -1,0 +1,439 @@
+```html
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Con Service Queue System (Cloud Sync)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap');
+        body { font-family: 'Kanit', sans-serif; background-color: #f0f4f8; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+        .calendar-day { min-height: 80px; transition: all 0.2s; }
+        .calendar-day:hover { background-color: #ebf8ff; }
+        .toast { transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out; transform: translateY(100px); opacity: 0; }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        @media (max-width: 640px) { .calendar-day { min-height: 60px; font-size: 0.8rem; } }
+        .loading-overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 100; display: flex; items-center: center; justify-content: center; flex-direction: column; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="loading" class="loading-overlay">
+        <div class="text-center">
+            <i id="loadingIcon" class="fas fa-circle-notch fa-spin text-4xl text-blue-600 mb-4"></i>
+            <p id="loadingText" class="text-gray-600 font-medium">กำลังเชื่อมต่อระบบ Cloud...</p>
+            <button id="skipLoading" class="hidden mt-4 text-sm text-blue-500 underline">ใช้งานแบบออฟไลน์ไปก่อน</button>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="flex items-center justify-between mb-8 bg-blue-600 p-6 rounded-2xl shadow-lg text-white">
+            <div>
+                <h1 class="text-2xl md:text-3xl font-bold">ระบบจองคิวช่างแอร์ <span class="text-xs font-normal bg-blue-500 px-2 py-1 rounded ml-2">Cloud Sync</span></h1>
+                <p id="userIdDisplay" class="text-blue-100 opacity-90 text-xs mt-1">ID: กำลังเชื่อมต่อ...</p>
+            </div>
+            <i class="fas fa-cloud text-4xl opacity-50"></i>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Column: Form -->
+            <div class="lg:col-span-1">
+                <section class="bg-white p-6 rounded-2xl shadow-md sticky top-8 border-t-4 border-blue-500">
+                    <h2 class="text-xl font-semibold mb-6 flex items-center">
+                        <i class="fas fa-calendar-plus mr-2 text-blue-500"></i>
+                        ลงคิวงานใหม่
+                    </h2>
+                    <form id="queueForm" class="space-y-4">
+                        <div class="grid grid-cols-1 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อลูกค้า</label>
+                                <input type="text" id="customerName" required 
+                                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อ Facebook (ถ้ามี)</label>
+                                <input type="text" id="customerFB"
+                                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">เบอร์โทรศัพท์ (ไม่บังคับ)</label>
+                                <input type="tel" id="customerPhone"
+                                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">ประเภทบริการ</label>
+                                    <select id="serviceType" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <option value="ล้างแอร์">ล้างแอร์</option>
+                                        <option value="ซ่อมแอร์">ซ่อมแอร์</option>
+                                        <option value="ติดตั้งแอร์">ติดตั้งแอร์</option>
+                                        <option value="ย้ายแอร์">ย้ายแอร์</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">สถานะงาน</label>
+                                    <select id="workStatus" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <option value="รอดำเนินการ">รอดำเนินการ</option>
+                                        <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                                        <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+                                        <option value="ยกเลิก">ยกเลิก</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่นัด</label>
+                                    <input type="date" id="appointmentDate" required
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">เวลานัด</label>
+                                    <input type="time" id="appointmentTime" required
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">ที่อยู่ลูกค้า</label>
+                                <textarea id="customerAddress" required rows="3"
+                                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                            </div>
+                        </div>
+                        <button type="submit" id="submitBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition duration-200">
+                            บันทึกคิวงาน
+                        </button>
+                    </form>
+                </section>
+            </div>
+
+            <!-- Right Column -->
+            <div class="lg:col-span-2 space-y-8">
+                <!-- Calendar Section -->
+                <section class="bg-white p-6 rounded-2xl shadow-md">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 id="calendarTitle" class="text-xl font-semibold">ปฏิทินงาน</h2>
+                        <div class="flex space-x-2">
+                            <button onclick="changeMonth(-1)" class="p-2 hover:bg-gray-100 rounded-full transition"><i class="fas fa-chevron-left"></i></button>
+                            <button onclick="changeMonth(1)" class="p-2 hover:bg-gray-100 rounded-full transition"><i class="fas fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                    <div class="calendar-grid mb-2 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">
+                        <div>อา.</div><div>จ.</div><div>อ.</div><div>พ.</div><div>พฤ.</div><div>ศ.</div><div>ส.</div>
+                    </div>
+                    <div id="calendarContent" class="calendar-grid bg-gray-200 rounded-lg overflow-hidden border border-gray-200"></div>
+                </section>
+
+                <!-- Table Section -->
+                <section class="bg-white p-6 rounded-2xl shadow-md overflow-hidden">
+                    <h2 class="text-xl font-semibold mb-6">รายการคิวงานทั้งหมด</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left min-w-[700px]">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-600 text-xs uppercase">
+                                    <th class="px-4 py-3">วัน/เวลา นัดหมาย</th>
+                                    <th class="px-4 py-3">ลูกค้า / ที่อยู่</th>
+                                    <th class="px-4 py-3 text-center">ประเภท / สถานะ</th>
+                                    <th class="px-4 py-3 text-right">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="queueList" class="divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                    <div id="emptyState" class="hidden py-12 text-center text-gray-400">
+                        <i class="fas fa-calendar-day text-4xl mb-2"></i>
+                        <p>ไม่มีคิวงานในขณะนี้</p>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div id="toast" class="toast fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl z-50 flex items-center">
+        <i id="toastIcon" class="fas fa-check-circle mr-3"></i>
+        <span id="toastMessage"></span>
+    </div>
+
+    <!-- Modal -->
+    <div id="moveModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-2xl max-w-sm w-full mx-4">
+            <h3 class="text-xl font-bold mb-4">แก้ไขงาน</h3>
+            <div class="space-y-4 mb-6">
+                <div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">วันที่</label>
+                    <input type="date" id="newDateInput" class="w-full px-4 py-2 border rounded-lg"></div>
+                <div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">เวลา</label>
+                    <input type="time" id="newTimeInput" class="w-full px-4 py-2 border rounded-lg"></div>
+                <div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">สถานะ</label>
+                    <select id="newStatusInput" class="w-full px-4 py-2 border rounded-lg">
+                        <option value="รอดำเนินการ">รอดำเนินการ</option>
+                        <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                        <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+                        <option value="ยกเลิก">ยกเลิก</option>
+                    </select></div>
+            </div>
+            <div class="flex space-x-3">
+                <button onclick="closeMoveModal()" class="flex-1 px-4 py-2 bg-gray-200 rounded-lg">ยกเลิก</button>
+                <button id="confirmMoveBtn" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Config Helper
+        let firebaseConfig = {};
+        try {
+            firebaseConfig = JSON.parse(__firebase_config);
+        } catch (e) {
+            console.error("Firebase config missing");
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'air-con-sync-v1';
+
+        // State
+        let queues = [];
+        let currentViewDate = new Date();
+        let targetQueueId = null;
+        let currentUser = null;
+        let isOfflineMode = false;
+
+        // Timeout handler for loading
+        const loadingTimeout = setTimeout(() => {
+            document.getElementById('loadingText').innerText = "เชื่อมต่อ Cloud ล่าช้า อาจเกิดจากเครือข่าย";
+            document.getElementById('skipLoading').classList.remove('hidden');
+        }, 8000);
+
+        document.getElementById('skipLoading').onclick = () => {
+            isOfflineMode = true;
+            document.getElementById('loading').classList.add('hidden');
+            notify("คุณกำลังใช้งานโหมดออฟไลน์ ข้อมูลอาจไม่ซิงค์", "error");
+        };
+
+        // Auth Logic
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth error", error);
+                document.getElementById('loadingText').innerText = "เกิดข้อผิดพลาดในการเชื่อมต่อ (Auth Error)";
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            clearTimeout(loadingTimeout);
+            if (user) {
+                currentUser = user;
+                document.getElementById('userIdDisplay').innerText = `Sync ID: ${user.uid}`;
+                document.getElementById('loading').classList.add('hidden');
+                setupRealtimeListener();
+            } else {
+                initAuth();
+            }
+        });
+
+        function setupRealtimeListener() {
+            if (!currentUser) return;
+            const q = collection(db, 'artifacts', appId, 'public', 'data', 'queues');
+            onSnapshot(q, (snapshot) => {
+                queues = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderAll();
+            }, (error) => {
+                console.error("Firestore listener error", error);
+                notify("ไม่สามารถโหลดข้อมูลจาก Cloud ได้", "error");
+            });
+        }
+
+        // Form Handling
+        document.getElementById('queueForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser && !isOfflineMode) {
+                notify("กรุณารอการเชื่อมต่อระบบ", "error");
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> กำลังบันทึก...';
+
+            const newQueue = {
+                customerName: document.getElementById('customerName').value,
+                customerFB: document.getElementById('customerFB').value,
+                customerPhone: document.getElementById('customerPhone').value,
+                customerAddress: document.getElementById('customerAddress').value,
+                serviceType: document.getElementById('serviceType').value,
+                workStatus: document.getElementById('workStatus').value,
+                appointmentDate: document.getElementById('appointmentDate').value,
+                appointmentTime: document.getElementById('appointmentTime').value,
+                createdBy: currentUser ? currentUser.uid : 'offline-user',
+                updatedAt: new Date().toISOString()
+            };
+
+            try {
+                if (currentUser) {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'queues'), newQueue);
+                    notify('บันทึกข้อมูลลง Cloud สำเร็จ');
+                } else {
+                    // Fallback to local if absolutely necessary (but usually we wait for auth)
+                    notify('โหมดออฟไลน์: บันทึกไม่สำเร็จ', 'error');
+                }
+                document.getElementById('queueForm').reset();
+                document.getElementById('appointmentDate').valueAsDate = new Date();
+            } catch (err) {
+                notify('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerText = 'บันทึกคิวงาน';
+            }
+        });
+
+        // Global functions for events
+        window.updateQuickStatus = async (id, status) => {
+            if (!currentUser) return;
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'queues', id), {
+                    workStatus: status,
+                    updatedAt: new Date().toISOString()
+                });
+                notify(`อัปเดตเป็น: ${status}`);
+            } catch (e) { notify('อัปเดตล้มเหลว', 'error'); }
+        };
+
+        window.deleteQueue = async (id) => {
+            if (!currentUser) return;
+            if (confirm('ลบคิวงานนี้จาก Cloud? ทุกเครื่องจะเห็นผลลัพธ์นี้')) {
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'queues', id));
+                    notify('ลบข้อมูลแล้ว', 'error');
+                } catch (e) { notify('ลบไม่สำเร็จ', 'error'); }
+            }
+        };
+
+        window.openMoveModal = (id) => {
+            targetQueueId = id;
+            const q = queues.find(item => item.id === id);
+            document.getElementById('newDateInput').value = q.appointmentDate;
+            document.getElementById('newTimeInput').value = q.appointmentTime;
+            document.getElementById('newStatusInput').value = q.workStatus;
+            document.getElementById('moveModal').classList.replace('hidden', 'flex');
+        };
+
+        window.closeMoveModal = () => {
+            document.getElementById('moveModal').classList.replace('flex', 'hidden');
+        };
+
+        document.getElementById('confirmMoveBtn').onclick = async () => {
+            if (!currentUser || !targetQueueId) return;
+            const updates = {
+                appointmentDate: document.getElementById('newDateInput').value,
+                appointmentTime: document.getElementById('newTimeInput').value,
+                workStatus: document.getElementById('newStatusInput').value,
+                updatedAt: new Date().toISOString()
+            };
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'queues', targetQueueId), updates);
+                notify('ปรับปรุงข้อมูลสำเร็จ');
+                closeMoveModal();
+            } catch (e) { notify('บันทึกไม่สำเร็จ', 'error'); }
+        };
+
+        window.changeMonth = (delta) => {
+            currentViewDate.setMonth(currentViewDate.getMonth() + delta);
+            renderCalendar();
+        };
+
+        function renderAll() { renderQueues(); renderCalendar(); }
+
+        function renderQueues() {
+            const list = document.getElementById('queueList');
+            list.innerHTML = '';
+            const sorted = [...queues].sort((a, b) => new Date(a.appointmentDate + 'T' + a.appointmentTime) - new Date(b.appointmentDate + 'T' + b.appointmentTime));
+            if (sorted.length === 0) { document.getElementById('emptyState').classList.remove('hidden'); return; }
+            document.getElementById('emptyState').classList.add('hidden');
+            sorted.forEach(q => {
+                const tr = document.createElement('tr');
+                tr.className = `hover:bg-gray-50 border-b last:border-0 ${q.workStatus === 'เสร็จสิ้น' ? 'opacity-60' : ''}`;
+                tr.innerHTML = `
+                    <td class="px-4 py-4 text-sm">
+                        <div class="font-bold text-blue-600">${formatThaiDate(q.appointmentDate)}</div>
+                        <div class="text-xs text-gray-500">${q.appointmentTime} น.</div>
+                    </td>
+                    <td class="px-4 py-4 text-sm">
+                        <div class="font-bold">${q.customerName}</div>
+                        <div class="text-xs text-gray-500">${q.customerPhone || 'ไม่ได้ระบุ'}</div>
+                        <div class="text-xs text-gray-400 truncate max-w-xs">${q.customerAddress}</div>
+                    </td>
+                    <td class="px-4 py-4 text-center">
+                        <div class="flex flex-col items-center gap-1">
+                            <span class="px-2 py-0.5 text-[10px] rounded font-bold ${getServiceColor(q.serviceType)}">${q.serviceType}</span>
+                            <select onchange="updateQuickStatus('${q.id}', this.value)" class="text-[10px] font-bold border-0 bg-transparent ${getStatusTextColor(q.workStatus)}">
+                                <option value="รอดำเนินการ" ${q.workStatus === 'รอดำเนินการ' ? 'selected' : ''}>⏳ รอดำเนินการ</option>
+                                <option value="กำลังดำเนินการ" ${q.workStatus === 'กำลังดำเนินการ' ? 'selected' : ''}>⚙️ กำลังทำ...</option>
+                                <option value="เสร็จสิ้น" ${q.workStatus === 'เสร็จสิ้น' ? 'selected' : ''}>✅ เสร็จสิ้น</option>
+                                <option value="ยกเลิก" ${q.workStatus === 'ยกเลิก' ? 'selected' : ''}>❌ ยกเลิก</option>
+                            </select>
+                        </div>
+                    </td>
+                    <td class="px-4 py-4 text-right">
+                        <button onclick="openMoveModal('${q.id}')" class="text-blue-500 p-2"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteQueue('${q.id}')" class="text-red-500 p-2"><i class="fas fa-trash-alt"></i></button>
+                    </td>
+                `;
+                list.appendChild(tr);
+            });
+        }
+
+        function renderCalendar() {
+            const calendarContent = document.getElementById('calendarContent');
+            calendarContent.innerHTML = '';
+            const m = currentViewDate.getMonth(); const y = currentViewDate.getFullYear();
+            document.getElementById('calendarTitle').innerText = currentViewDate.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+            const first = new Date(y, m, 1).getDay(); const last = new Date(y, m + 1, 0).getDate();
+            for (let i = 0; i < first; i++) {
+                const div = document.createElement('div'); div.className = "bg-gray-50 calendar-day opacity-50";
+                calendarContent.appendChild(div);
+            }
+            for (let d = 1; d <= last; d++) {
+                const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const jobs = queues.filter(q => q.appointmentDate === ds);
+                const dayDiv = document.createElement('div');
+                dayDiv.className = "calendar-day p-1 bg-white border border-gray-50 flex flex-col items-center";
+                dayDiv.innerHTML = `
+                    <span class="text-xs">${d}</span>
+                    <div class="flex flex-wrap gap-0.5 mt-1">${jobs.map(j => `<div class="h-1.5 w-1.5 rounded-full ${getDotColor(j.serviceType)}"></div>`).join('')}</div>
+                `;
+                calendarContent.appendChild(dayDiv);
+            }
+        }
+
+        function notify(msg, type = 'success') {
+            const t = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = msg;
+            document.getElementById('toastIcon').className = type === 'success' ? 'fas fa-check-circle mr-3 text-green-400' : 'fas fa-exclamation-circle mr-3 text-red-400';
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function formatThaiDate(s) { return new Date(s).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }); }
+        function getServiceColor(t) { return t === 'ล้างแอร์' ? 'bg-cyan-100 text-cyan-700' : t === 'ซ่อมแอร์' ? 'bg-red-100 text-red-700' : t === 'ติดตั้งแอร์' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'; }
+        function getStatusTextColor(s) { return s === 'เสร็จสิ้น' ? 'text-green-600' : s === 'กำลังดำเนินการ' ? 'text-orange-500' : s === 'ยกเลิก' ? 'text-red-500' : 'text-gray-500'; }
+        function getDotColor(t) { return t === 'ล้างแอร์' ? 'bg-cyan-400' : t === 'ซ่อมแอร์' ? 'bg-red-400' : t === 'ติดตั้งแอร์' ? 'bg-green-400' : 'bg-purple-400'; }
+
+        document.getElementById('appointmentDate').valueAsDate = new Date();
+    </script>
+</body>
+</html>
+
+```
